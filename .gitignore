@@ -1,0 +1,92 @@
+# kdt6-WeAct workload .gitignore = 공통 + workload 전용 (원본: parts/)
+
+############################################
+# 공통 (모든 저장소)
+############################################
+
+### 비밀값 · 자격 증명 ###
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*accessKeys*.csv
+*credentials*.csv
+credentials
+.aws/
+secrets/
+
+### Kubernetes ###
+kubeconfig
+*.kubeconfig
+.kube/
+
+### 로그 · 임시 ###
+*.log
+logs/
+*.tmp
+*.bak
+*.swp
+
+### IDE ###
+.idea/*
+!.idea/codeStyles/
+!.idea/runConfigurations/
+*.iml
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+.history/
+
+### OS ###
+.DS_Store
+._*
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+
+############################################
+# workload (WEB / WAS)
+############################################
+
+### Docker (이미지는 CI에서 빌드) ###
+docker-compose.override.yml
+
+### Java · Spring (Gradle / Maven) ###
+*.class
+*.jar
+*.war
+!gradle/wrapper/gradle-wrapper.jar
+.gradle/
+.mvn/wrapper/maven-wrapper.jar
+hs_err_pid*
+*.hprof
+
+### Node · Next.js ###
+node_modules/
+.next/
+.npm
+.eslintcache
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+### Python ###
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+### 빌드 · 테스트 산출물 ###
+build/
+dist/
+out/
+target/
+coverage/
