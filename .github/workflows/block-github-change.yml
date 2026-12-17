@@ -1,0 +1,36 @@
+name: block-github-change
+# dev로 온 PR이 .github/ 아래 파일(block-main-pr.yml, 이 파일, CODEOWNERS 등)을
+# 추가·수정·삭제·이름 변경하면 PR을 자동으로 닫는다.
+# 팀장(SEONGWB)이 올린 PR은 검사하지 않는다.
+#
+# pull_request_target: dev에 있는 이 파일이 실행되므로, PR에서 이 파일을 고쳐도 검사를 피할 수 없다.
+# PR 코드는 체크아웃하지 않고, 바뀐 파일 목록만 API로 읽는다.
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+    branches: [dev]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  check:
+    if: github.event.pull_request.user.login != 'SEONGWB'
+    runs-on: ubuntu-latest
+    steps:
+      - name: close PR if .github/ changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          HITS=$(gh api --paginate "repos/$REPO/pulls/$PR/files" \
+                   --jq '.[] | .filename, (.previous_filename // empty)' \
+                 | grep -E '^\.github/' | sort -u || true)
+          if [ -n "$HITS" ]; then
+            gh pr close "$PR" --repo "$REPO" --comment ".github/ 아래 파일은 수정할 수 없습니다. 필요하면 팀장에게 요청해 주세요.
+          $(printf '%s\n' "$HITS" | sed 's/^/- `/; s/$/`/')"
+          else
+            echo "OK: .github/ 변경 없음"
+          fi
