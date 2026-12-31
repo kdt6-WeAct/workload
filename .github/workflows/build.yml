@@ -1,0 +1,111 @@
+#================================================
+# .github/workflows/build.yml
+# web · was 이미지 빌드와 배포
+#   PR          : 바뀐 앱을 빌드하고 켜지는지 검사한다 (ECR 에 올리지 않는다)
+#   main 병합 후 : 검사 → ECR 푸시 → deploy 브랜치의 태그 수정 → Argo CD 가 감지해 배포
+#   필요한 시크릿: AWS_ECR_PUSH_ROLE_ARN (infra 레포 infra/aws/global 의 gha-ecr-push)
+#================================================
+
+name: build
+
+on:
+  pull_request:
+    branches: [dev, main]
+    paths: ["web/**", "was/**", ".github/workflows/build.yml", ".github/scripts/**"]
+  push:
+    branches: [main]
+    paths: ["web/**", "was/**"]
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: ap-northeast-2
+  ECR_PREFIX: kdt6-weact-ecr
+
+jobs:
+  # 바뀐 앱 목록과 이미지 태그(날짜-커밋)를 정한다
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.pick.outputs.apps }}
+      tag: ${{ steps.pick.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: pick
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash .github/scripts/changed-apps.sh "$BASE" "$HEAD" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.apps != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # AWS 역할을 받을 때 쓰는 신원 토큰
+    strategy:
+      matrix:
+        app: ${{ fromJSON(needs.changes.outputs.apps) }}
+    env:
+      APP: ${{ matrix.app }}
+      TAG: ${{ needs.changes.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 이미지 빌드
+        run: docker build --pull --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$APP:$TAG" "$APP"
+
+      - name: 실행 검사
+        run: bash .github/scripts/smoke-test.sh "$APP" "$APP:$TAG"
+
+      # 여기부터는 main 에 병합된 뒤에만 실행한다
+      - name: AWS 로그인
+        if: github.event_name == 'push'
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_ECR_PUSH_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # ECR 태그는 덮어쓸 수 없다. 재실행이라 이미 있으면 그대로 쓴다
+      - name: ECR 푸시
+        if: github.event_name == 'push'
+        run: |
+          repo="$ECR_PREFIX-$APP"
+          if out=$(aws ecr describe-images --repository-name "$repo" --image-ids imageTag="$TAG" 2>&1); then
+            echo "이미 있는 이미지: $repo:$TAG"
+            exit 0
+          elif ! grep -q ImageNotFoundException <<< "$out"; then
+            echo "$out"
+            exit 1
+          fi
+          registry="$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          docker tag "$APP:$TAG" "$registry/$repo:$TAG"
+          docker push "$registry/$repo:$TAG"
+
+  # 이미지가 모두 올라간 뒤에만 태그를 바꾼다. 하나라도 실패하면 배포하지 않는다
+  deploy:
+    needs: [changes, build]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # deploy 브랜치에 커밋
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: deploy 브랜치의 태그 수정
+        env:
+          APPS: ${{ needs.changes.outputs.apps }}
+          TAG: ${{ needs.changes.outputs.tag }}
+        run: bash .github/scripts/update-tag.sh "$TAG" $(jq -r '.[]' <<< "$APPS")
