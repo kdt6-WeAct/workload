@@ -1,0 +1,3 @@
+# GitHub Actions 가 고친다. 롤백할 때만 이전 태그로 되돌린다
+image:
+  tag: "20261231-df16fc3"
