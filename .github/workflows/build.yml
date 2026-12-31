@@ -61,8 +61,9 @@ jobs:
         with:
           persist-credentials: false
 
+      # provenance 를 끄면 이미지 하나만 올라가서 ECR 에서 태그로 취약점 결과를 볼 수 있다
       - name: 이미지 빌드
-        run: docker build --pull --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$APP:$TAG" "$APP"
+        run: docker build --pull --provenance=false --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$APP:$TAG" "$APP"
 
       - name: 실행 검사
         run: bash .github/scripts/smoke-test.sh "$APP" "$APP:$TAG"
