@@ -1,0 +1,17 @@
+name: block-main-pr
+on:
+  pull_request_target:
+    types: [opened, reopened]
+    branches: [main]
+permissions:
+  pull-requests: write
+jobs:
+  close:
+    if: github.event.pull_request.head.ref != 'dev'
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh pr close "$PR" --repo "$REPO" --comment "main으로는 PR을 올릴 수 없습니다. dev로 다시 올려 주세요."
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}

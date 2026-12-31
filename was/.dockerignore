@@ -1,0 +1,13 @@
+# 비밀 값
+.env
+.env.*
+
+# 이미지에 필요 없는 파일
+.git
+.gitignore
+.dockerignore
+Dockerfile
+README.md
+.venv/
+.vscode/
+**/__pycache__/
